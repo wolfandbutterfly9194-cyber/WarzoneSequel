@@ -26,6 +26,8 @@ var current_prop_node: Node3D
 var target_pos: Vector3
 var has_target: bool = false
 var combat_target: Node3D = null
+var build_target: Node3D = null
+var weld_beam: MeshInstance3D = null
 
 var attack_range: float = 16.0
 var weapon_damage: float = 35.0
@@ -166,6 +168,7 @@ func _physics_process(delta: float) -> void:
 		burst_timer -= delta
 		if burst_timer <= 0.0:
 			spawn_single_shot(); burst_remaining -= 1; burst_timer = 0.12
+	process_constructor_ai(delta)
 	update_combat_ai(delta)
 	var forward_speed: float = 0.0; var steer_angle: float = 0.0; var turn_rate: float = 0.0
 	if has_target:
@@ -184,10 +187,15 @@ func _physics_process(delta: float) -> void:
 		if ally != self and is_instance_valid(ally):
 			var away = global_position - ally.global_position; away.y = 0.0
 			if away.length() < 2.4 and away.length() > 0.01: velocity += away.normalized() * 3.5
+	velocity += get_separation_vector(2.9) * 5.5
 	move_and_slide()
+	var terrain = get_tree().current_scene.get_node_or_null("DesertTerrain")
+	if terrain and terrain.has_method("get_height_at"):
+		global_position.y = lerpf(global_position.y, terrain.get_height_at(global_position.x, global_position.z), 14.0 * delta)
 	animate_parts(delta, forward_speed, steer_angle, turn_rate)
 
 func update_combat_ai(delta: float) -> void:
+	if is_constructor(): return
 	if not is_instance_valid(combat_target) or global_position.distance_to(combat_target.global_position) > attack_range * 1.2:
 		combat_target = null; var best_dist = attack_range
 		for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -245,3 +253,59 @@ func apply_team_colors() -> void:
 					mat = base_mat.duplicate()
 				mat.albedo_color = col
 				m.set_surface_override_material(s, mat)
+
+func is_constructor() -> bool:
+	return turret_id == "truck"
+
+func set_build_target(pool: Node3D) -> void:
+	build_target = pool
+	combat_target = null
+	if is_instance_valid(pool):
+		set_move_target(pool.global_position)
+
+func process_constructor_ai(delta: float) -> void:
+	if not is_constructor() or not is_instance_valid(build_target) or (build_target.has_method("is_built") and build_target.is_built()):
+		build_target = null
+		if weld_beam: weld_beam.visible = false
+		return
+	var dist := global_position.distance_to(build_target.global_position)
+	if dist <= 9.2:
+		set_move_target(global_position)
+		var to_pool := build_target.global_position - global_position; to_pool.y = 0
+		if turret_node and to_pool.length() > 0.1:
+			var target_yaw := atan2(-to_pool.x, -to_pool.z) - rotation.y
+			turret_node.rotation.y = lerp_angle(turret_node.rotation.y, target_yaw, 10.0 * delta)
+		if not weld_beam:
+			weld_beam = MeshInstance3D.new()
+			var cm := CylinderMesh.new(); cm.top_radius = 0.05; cm.bottom_radius = 0.05; cm.height = 1.0
+			var wmat := StandardMaterial3D.new(); wmat.albedo_color = Color(0.25, 0.92, 1.0, 0.85)
+			wmat.emission_enabled = true; wmat.emission = Color(0.2, 0.85, 1.0); wmat.emission_energy_multiplier = 4.5
+			weld_beam.mesh = cm; weld_beam.material_override = wmat
+			get_tree().current_scene.add_child(weld_beam)
+		var start_p := global_position + Vector3(0, 1.1, 0)
+		var end_p := build_target.global_position + Vector3(0, 0.4, 0)
+		weld_beam.visible = true
+		weld_beam.global_position = (start_p + end_p) * 0.5
+		weld_beam.look_at(end_p, Vector3.UP)
+		weld_beam.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+		weld_beam.scale = Vector3(1.0, start_p.distance_to(end_p), 1.0)
+		if build_target.advance_construction(delta):
+			weld_beam.visible = false
+			build_target = null
+	else:
+		if weld_beam: weld_beam.visible = false
+
+func get_separation_vector(radius: float = 2.8) -> Vector3:
+	var push := Vector3.ZERO
+	for other in get_tree().get_nodes_in_group("player_units"):
+		if other == self or not is_instance_valid(other):
+			continue
+		var diff := global_position - (other as Node3D).global_position
+		diff.y = 0.0
+		var dist := diff.length()
+		if dist > 0.01 and dist < radius:
+			var away := diff / dist
+			var side := Vector3(-away.z, 0.0, away.x)
+			var weight := (radius - dist) / radius
+			push += (away * 1.15 + side * 0.65) * weight
+	return push

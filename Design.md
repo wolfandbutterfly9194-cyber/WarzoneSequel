@@ -112,3 +112,18 @@ Inspired by *Warzone 2100*'s iconic Design menu, pressing **`F2`** or **`B`** (o
 1.  **Power Economy, Oil Derricks & Factory Queue:** Capturable Oil Derricks generating Power over time, real resource deduction when deploying blueprints, and a bottom-screen Factory production bar.
 2.  **Scavenger Counter-Attacks & Player Unit Health:** Armed Scavenger bunkers and Raider buggies that return fire, floating 3D health bars on player units, and wreck explosions.
 3.  **Base Construction & Constructor Trucks:** A Constructor/Truck turret capable of driving to placed blueprints to erect Power Generators, Factories, and Defensive Hardpoints.
+
+## Recent Milestone Updates — Nanitium Supply Chain, Unit Assembly Bay & Hex Command UI
+* **Exotic Earth & Root Nanitium Extraction:**
+  * Single central Exotic Earth deposit featuring ground fissures, crystalline tree & crack-sprouting roots, and turbulent swirling nanite/miasma particle flows.
+  * Enclosed armored Exotic Harvester with top glass viewport showing real-time liquefied Root Nanitium fill and symmetrical rear discharge into the Exotic Refinery's hexagonal steel-grate smelting pit.
+* **Exotic Refinery & Aerial Nanitium Ingot Logistics:**
+  * High-contrast `1024x1024` weathered steel/pewter industrial refinery with right-flank annex wing, overhead welded transfer pipes, concave recessed red-scanning AI optic, and muted-blue vapor/nanite exhaust stacks.
+  * Three sequential `Processed Nanitium` reactor tanks (`300` capacity each, synced 1:1 with Harvester loads) that drain once full, opening the rooftop clamshell dome to launch a **Dual-Rotor Aerial Cargo Drone** carrying **10 beveled pearlescent rainbow Refined Nanitium ingots** (`+10` ingots per run; players start with `0` Refined Nanitium).
+* **Unit Assembly Bay & Rebalanced Economy:**
+  * Drive-through **Unit Assembly Bay** (`180 PWR`) with animated front/rear hazard-chevron bay doors, hydraulic rams, cyan plasma conduits, and a rooftop cargo hatch receiving aerial ingot drops.
+  * Basic units (Viper chassis, Wheels, Tracks, Twin MG, Light Cannon, Mini-Pod Rocket, Constructor Truck) require only Hydrocarbon Power, while advanced subsystems (Cobra Heavy Chassis, Electro-Gravitic Hover) require `4-5` Refined Nanitium ingots.
+* **Hex Command UI Separation:**
+  * **Hammer Hex:** Structure Construction Bay (`Matter Collector`, `Exotic Refinery`, `Unit Assembly Bay`).
+  * **Cog Hex:** Dedicated Unit Assembly Production drawer listing saved blueprints, stats (`HP`, `SPD`, `FIREPOWER`), and build costs.
+  * **Tank Hex:** Opens the Blue Project Force Design screen for customizing and saving new unit blueprints.

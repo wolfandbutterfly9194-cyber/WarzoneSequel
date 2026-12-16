@@ -1,0 +1,44 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://nfxqmdmjdirl"
+path.s3tc="res://.godot/imported/nanitium_flatbed_ref_pewter_albedo.png-a642aca82a7a83ff8d155d245f805e82.s3tc.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "95e2e172ab9087967d3fb9145dce98ba"
+}
+
+[deps]
+
+source_file="res://assets/models/units/nanitium_flatbed_ref_pewter_albedo.png"
+dest_files=["res://.godot/imported/nanitium_flatbed_ref_pewter_albedo.png-a642aca82a7a83ff8d155d245f805e82.s3tc.ctex"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0
