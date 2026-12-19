@@ -1,10 +1,10 @@
 # WarzoneSequel (Blue Project Force) — Technical & Artistic Design Document
 
 ## 1. Executive Vision & Aesthetic Direction
-**WarzoneSequel** is a 3D real-time tactics and modular vehicle warfare game built in **Godot 4**, conceived as a spiritual sequel to *Warzone 2100*. Rather than targeting hyper-realistic modern military visuals or flat low-poly retro graphics, the project establishes a distinct **"Early-PS2 / Next-Gen Tactical Sequel"** aesthetic:
-*   **Silhouettes:** Iconic *Warzone 2100* silhouettes (faceted central wedge hulls, heavy armored wheel/track shrouds, electro-gravitic hover nacelles, and modular weapon turrets) elevated with beveled armor plates, recessed concave glass canopies, hollow gun barrels, and multi-material contrast.
-*   **Procedural PBR Surface Synthesis:** All surface textures (`albedo` and tangent-space `normal` maps) are generated deterministically via headless Python/Blender pipelines (`_tools/*.py`)—combining splinter-camouflage hull plating, beveled panel seams, micro-rivets, directional rubber tire treads, and high-contrast steel tank links.
-*   **Faction Identity System:** Vehicle chassis hulls retain a neutral tactical steel-grey splinter camouflage, while **Propulsion** and **Turret** armor housings dynamically inherit **Team Colors** (`Project Blue` by default) at runtime across every surface.
+**WarzoneSequel** is a 3D real-time tactics, base-building, and modular vehicle warfare game built in **Godot 4**, conceived as a spiritual sequel to *Warzone 2100*. It establishes an **"Early-PS2 / Next-Gen Tactical Sequel"** aesthetic:
+* **Silhouettes:** Iconic *Warzone 2100* silhouettes (faceted central wedge hulls, heavy armored wheel/track shrouds, electro-gravitic hover nacelles, and modular weapon turrets) elevated with beveled armor plates, recessed concave glass canopies, hollow gun barrels, and multi-material contrast.
+* **Procedural PBR Surface Synthesis:** All surface textures (`albedo` and tangent-space `normal` maps) are generated deterministically via headless Python/Blender pipelines (`_tools/*.py`)—combining splinter-camouflage hull plating, beveled panel seams, micro-rivets, directional rubber tire treads, high-contrast steel tank links, weathered concrete aprons, and diagonal hazard strips.
+* **Faction Identity System:** Vehicle chassis hulls retain neutral tactical steel-grey splinter camouflage, while **Propulsion** and **Turret** armor housings dynamically inherit **Team Colors** (`Project Blue` by default) at runtime.
 
 ---
 
@@ -16,18 +16,32 @@
     │   ├── rebuild_cobra_mk2.py        # Cobra Mk2 medium chassis + splinter-camo texture generator
     │   ├── upgrade_propulsions.py      # Wheels Mk2 (asymmetric 4x4 + sloped armor skirts) generator
     │   ├── upgrade_track_suspension.py # Tracks Mk2 (torsion bars, bronze swing-arms, UV treads) generator
-    │   ├── upgrade_hover_mk2.py        # Electro-Gravitic Hover Mk2 (segmented pads + chrome-bracketed boosters)
+    │   ├── upgrade_hover_mk2.py        # Electro-Gravitic Hover Mk2 (segmented pads + chrome boosters)
     │   ├── rebuild_dual_hmg.py         # Dual HMG Mk2 hollow-barrel turret generator
     │   ├── rebuild_light_cannon.py     # Light Cannon hollow-bore turret generator
-    │   └── rebuild_minipod_rocket.py   # Mini-Pod Rocket Turret (Boolean-carved 6-tube drum) generator
+    │   ├── rebuild_minipod_rocket.py   # Mini-Pod Rocket Turret (Boolean-carved 6-tube drum) generator
+    │   ├── build_concept_refinery.py   # Exotic Refinery 3D structure, hexagonal pit & gantry lasers
+    │   ├── fix_refinery_contrast.py    # 1024x1024 weathered steel/pewter/concrete refinery PBR pass
+    │   └── build_unit_assembly_bay.py  # 3-Wing Unit Assembly Bay Complex (Drone Annex + 500-Bar Vault + Rotunda)
     ├── assets/
-    │   ├── textures/                   # Synthesized 256x256 & 512x512 PNG Albedo & Normal maps
-    │   └── models/units/               # Exported binary .glb modular components with attachment sockets
+    │   ├── textures/                   # Synthesized PNG Albedo & Normal maps
+    │   └── models/
+    │       ├── units/                  # Exported binary .glb modular vehicle & drone components
+    │       ├── buildings/              # Exported binary .glb industrial buildings (exotic_refinery, unit_assembly_bay)
+    │       └── resources/              # Matter Collector & resource node meshes
     ├── scripts/
     │   ├── data/
     │   │   └── UnitCatalog.gd          # Central registry of chassis, propulsion, and turret stats/costs
     │   ├── units/
-    │   │   └── ModularUnit.gd          # Runtime unit assembler, movement kinematics, combat AI & VFX
+    │   │   ├── ModularUnit.gd          # Runtime unit assembler, movement kinematics, constructor AI & bay rollout
+    │   │   ├── ExoticHarvester.gd      # Electro-gravitic resource harvester, laser mining & refinery docking
+    │   │   ├── NanitiumCargoDrone.gd   # Dual-rotor aerial transport delivering 10-bar ingot crates
+    │   │   └── PowerSuitUnit.gd        # Powered infantry / exosuit unit controller
+    │   ├── world/
+    │   │   ├── DesertTerrain.gd        # Procedural heightmap terrain + dynamic building pad flattening
+    │   │   ├── ResourceNode.gd         # Hydrocarbon oil pools & Exotic Earth crystalline deposits
+    │   │   ├── ExoticRefinery.gd       # Hexagonal liquid pit reservoir, gantry smelting lasers & 3 reactor tanks
+    │   │   └── UnitAssemblyBay.gd      # 3-wing assembly complex, 500-bar MultiMesh vault & rotunda ring fabrication
     │   ├── vfx/
     │   │   ├── Projectile.gd           # Unified ballistics (Cannon shells, MG tracers, homing Mini-Rockets)
     │   │   ├── ExplosionVFX.gd         # Multi-layered fire, smoke, and dynamic point-light explosions
@@ -35,9 +49,11 @@
     │   ├── entities/
     │   │   └── ScavengerTarget.gd      # Destructible enemy structures with 3D health bars & hit flash
     │   ├── ui/
+    │   │   ├── HexCommandUI.gd         # Separated Hammer (Build), Cog (Production), Tank (Design) & Synapse HUD
+    │   │   ├── ResourceHUD.gd          # Live Hydrocarbon Power & Refined Nanitium ingot counter + status ticker
     │   │   ├── UnitPreview3D.gd        # Isolated SubViewport 3D turntable with drag-orbit & wheel zoom
-    │   │   └── UnitDesignerUI.gd       # "Blue Project Force Design" tactical blueprint & deployment UI
-    │   └── TestArena.gd                # RTS camera rig, drag-box selection, formation orders & spawning
+    │   │   └── UnitDesignerUI.gd       # "Blue Project Force Design" tactical blueprint & deployment terminal
+    │   └── TestArena.gd                # RTS camera rig, drag-box selection, construction placement & bay rollout
     └── scenes/
         └── TestArena.tscn              # Main battlefield scene
 
@@ -45,7 +61,7 @@
 
 ## 3. Modular 3D Hardware Catalog (`UnitCatalog.gd`)
 
-Every unit is dynamically assembled at runtime from three independent `.glb` sockets (**Chassis + Propulsion + Turret**), enabling `2 × 3 × 3 = 18` distinct tactical vehicle combinations.
+Every unit is dynamically assembled at runtime from three independent `.glb` sockets (**Chassis + Propulsion + Turret**), enabling `2 × 3 × 4 = 24` distinct tactical and utility vehicle configurations.
 
 ### 3.1 Chassis Bodies (Neutral Splinter-Camo Hulls)
 
@@ -55,75 +71,54 @@ Every unit is dynamically assembled at runtime from three independent `.glb` soc
 | `cobra` | **Cobra Mk2** | `190` | `0.88x` | `0.85x` | `(1.12, 1.08, 1.18)` | Heavy elongated medium hull, broad sloped front glacis with cheek plates, concave glass visor slit, twin dark-cyan rear coolant cylinders. |
 
 ### 3.2 Propulsion Modules (Team-Colored Armor + Dynamic Chassis Morphing)
-Propulsion assemblies automatically scale via `c_data["prop_scale"]` to fit light vs. medium chassis proportions without clipping:
-*   **Wheels Mk2 (`wheels`):**
-    *   *Stats:* Base Speed `8.5`, Turn Rate `4.6`, Cost `30 PWR`.
-    *   *Geometry & Kinematics:* Asymmetric 4x4 stance featuring smaller steerable front wheels (`r = 0.25`) and larger rear drive wheels (`r = 0.35`) with thick sculpted rubber treads, bright silver machined wheel cores, heavy cross-chassis mounting beams, and slanted **Project Blue** armored fender shrouds. Front wheels steer into turns (`lerp_angle`) while all wheels spin proportionally to ground velocity and individual wheel radius.
-*   **Tracks Mk2 (`tracks`):**
-    *   *Stats:* Base Speed `6.4`, Turn Rate `3.6`, Cost `60 PWR`.
-    *   *Geometry & Kinematics:* Continuous loop track belts (`TrackBelt_L/R`) driven by differential UV scrolling (`uv1_offset.x`) that responds to both forward velocity and tank-turn differential. Features 5 exposed silver road wheels per side, dark gunmetal torsion tube housings, bright steel torsion shafts, bronze locking collars, angled hydraulic swing-arms, and sloped **Project Blue** track skirts.
-*   **Hover Mk2 (`hover`):**
-    *   *Stats:* Base Speed `10.5`, Turn Rate `5.2`, Cost `80 PWR`.
-    *   *Geometry & Kinematics:* Achieved via **Electro-Gravitic Reversal**. Features four corner outrigger nacelles with two-tone segmented sloped top plates (alternating **Project Blue** armor and dark textured metal), copper induction coils, glowing cyan gravitic emitters, and twin rear booster tubes clamped in textured chrome brackets with deep void-black concave exhaust cavities. Dynamically bobs when idling, banks into turns, crackles with `GravArcVFX` lightning arcs, and ignites twin blue plasma thruster plumes when accelerating.
+* **Wheels Mk2 (`wheels`):** Base Speed `8.5`, Turn Rate `4.6`, Cost `45 PWR + 5 Nanitium`. Asymmetric 4x4 stance (`r = 0.25` front steerable wheels, `r = 0.35` rear drive wheels) with sculpted rubber treads, machined silver cores, cross-chassis beams, and slanted **Project Blue** fender shrouds.
+* **Tracks Mk2 (`tracks`):** Base Speed `6.4`, Turn Rate `3.6`, Cost `75 PWR`. Continuous loop track belts (`TrackBelt_L/R`) with differential UV scrolling (`uv1_offset.x`), 5 silver road wheels per side, torsion tube housings, bronze locking collars, and sloped **Project Blue** track skirts.
+* **Hover Mk2 (`hover`):** Base Speed `10.5`, Turn Rate `5.2`, Cost `150 PWR + 4 Nanitium`. Four corner electro-gravitic nacelles with segmented sloped top plates, copper induction coils, glowing cyan emitters, twin rear booster tubes, `GravArcVFX` lightning arcs, and dynamic banking/plumes.
 
-### 3.3 Weapon Turrets (Team-Colored Housings + Hollow Barrels)
-*   **Light Cannon (`cannon`):** `35.0 DMG` | `1.15s` reload | `16.5m` range | `50 PWR`. Angled Project Blue wedge housing, armored steel mantlet, thermal-sleeved smoothbore barrel with recoil animation (`Turret_Barrel`), and a hollow cyan-steel muzzle brake.
-*   **Dual HMG Mk2 (`twin_mg`):** `14.0 DMG` | `0.22s` reload | `15.5m` range | `45 PWR`. Heavy wedge turret with side cooling vents, steel mantlet, perforated cooling shrouds, and twin hollow rifled barrels (`Socket_Muzzle_L/R`) that alternate high-velocity tracer fire.
-*   **Mini-Pod Rocket Turret (`rocket`):** `24.0 DMG × 3-round salvo` | `2.1s` reload | `19.0m` range | `85 PWR`. Project Blue U-cradle housing an elevated launcher drum with two dark-red structural brace bands, a top-rear louvered exhaust vent panel, and 6 Boolean-carved hollow launch tubes firing guided micro-missiles.
+### 3.3 Weapon & Utility Turrets
+* **Constructor Truck (`truck`):** `0.0 DMG` | `6.5m` combat / `20.5m` multi-wing weld reach | `40 PWR`. Hydraulic welding crane boom that drives to placed building blueprints and fires a cyan plasma welding beam.
+* **Light Cannon (`cannon`):** `35.0 DMG` | `1.15s` reload | `16.5m` range | `50 PWR`. Angled wedge housing, steel mantlet, thermal-sleeved smoothbore barrel with recoil (`Turret_Barrel`), and hollow muzzle brake.
+* **Dual HMG Mk2 (`twin_mg`):** `14.0 DMG` | `0.22s` reload | `15.5m` range | `45 PWR`. Heavy wedge turret with perforated cooling shrouds and alternating twin hollow rifled barrels (`Socket_Muzzle_L/R`).
+* **Mini-Pod Rocket Turret (`rocket`):** `24.0 DMG × 3-round salvo` | `2.1s` reload | `19.0m` range | `85 PWR`. U-cradle launcher drum with 6 Boolean-carved hollow launch tubes firing guided micro-missiles.
 ---
 
-## 4. Blue Project Force Design Terminal (`UnitDesignerUI.gd` & `UnitPreview3D.gd`)
-Inspired by *Warzone 2100*'s iconic Design menu, pressing **`F2`** or **`B`** (or clicking **`[F2 / B] DESIGN UNIT`**) opens a full-screen tactical blueprint overlay:
-*   **Column 1 — Subsystem Selectors:** Category tabs (`BODY`, `PROPULSION`, `TURRET`) displaying all available components, power costs, and active selection highlights.
-*   **Column 2 — Interactive 3D Assembly Bay (`UnitPreview3D.gd`):**
-    *   Isolated `SubViewport` with dedicated directional key + cyan rim lighting, holographic pedestal ring, and real-time assembly preview.
-    *   Supports **Left-Click Drag** to orbit 360° around the prototype and **Mouse Wheel Scroll** (`2.0m – 6.5m`) to inspect fine details like hollow gun bores, concave glass canopies, and torsion-bar suspension.
-    *   Includes a **Designation (`LineEdit`)** field to name custom designs, live **Armor HP / Mobility / Firepower** progress bars, **`SAVE BLUEPRINT`**, and **`BUILD & DEPLOY`**.
-*   **Column 3 — Saved Blueprints Roster:** Pre-populated with starter templates (*Viper Light Scout*, *Cobra Heavy Tank*, *Viper Hover Striker*) plus any user-saved custom blueprints—allowing instant reloading into the 3D bay or one-click **`DEPLOY`** onto the battlefield.
+## 4. End-to-End Nanitium Resource & Industrial Production Pipeline
+
+### 4.1 Exotic Earth Extraction & Exotic Harvester (`ExoticHarvester.gd`)
+* **Deposit & Group Discovery:** Automatically scans `"exotic_nodes"`, `"exotic_fields"`, `"exotic_deposits"`, and `"resource_nodes"` (with scene-child fallback) to locate the central Exotic Earth fissure patch, while resolving refineries across both `"exotic_refineries"` and `"refineries"` groups.
+* **Electro-Gravitic Mining:** Uses 6 recessed gravitic thruster pods and dual cyan mining lasers (`Socket_Laser_L/R`) to liquefy Exotic Earth into **Root Nanitium** (`MAX_CARGO = 300.0`), filling the harvester's top glass tank via a custom `fbm_swirl` obsidian/violet/cyan/amber spatial shader.
+* **Automated Dock & Discharge:** Navigates to `Socket_Approach`, reverses onto `Socket_Dock`, tips its dump bed (`tip_angle -> 0.62 rad`) with rear hatch articulation, and pours a continuous glowing liquid stream into the refinery's intake pit.
+
+### 4.2 Exotic Refinery (`ExoticRefinery.gd` & `exotic_refinery.glb`)
+* **Twin Hexagonal Blast Doors (`HexDoor_L` / `HexDoor_R`):** Swing open outward (`108°`) whenever a Harvester docks or gantry smelting is active.
+* **Flat Wall-to-Wall Liquid Pit Reservoir:** Raw liquefied Root Nanitium renders as a 6-sided tapered hexagonal prism (`CylinderMesh`, `top_radius = 2.42`, `bottom_radius = 1.98`, `height = 1.65`, rotated `30°` at `(0.0, y, 3.225)`) rising along the pit walls from `y = -2.55` (empty) to `y = -1.05` (full) as `stored_raw_ore` fills (`0` to `300`).
+* **Dynamic Gantry Smelting Lasers:** Dual overhead gantry lasers (`Socket_RefLaser_L/R`) sweep across the rising/falling liquid surface (`pit_ore_pile.global_position.y + 0.825`), spawning plasma hotspots, sparks, and vapor plumes while draining the pit and filling three sequential `Processed Nanitium` reactor tanks (`300` capacity each).
+* **Clamshell Dome & Aerial Cargo Drone Launch (`NanitiumCargoDrone.gd`):** Once all 3 reactor tanks reach capacity, they press and drain over `8.0s`, opening the rooftop clamshell dome (`Ref_DomeHinge_L/R`) to launch a twin-ducted-rotor **Nanitium Cargo Drone** carrying a 10-bar beveled iridescent Nanitium ingot crate (`+10` Refined Nanitium per delivery).
+
+### 4.3 Three-Wing Unit Assembly Bay Complex (`UnitAssemblyBay.gd` & `unit_assembly_bay.glb`)
+Constructed by a Constructor Truck (`180 PWR`), the Unit Assembly Bay sits on a unified **staggered heavy concrete & diagonal-hazard perimeter base plate** (zero coplanar Z-fighting) and divides industrial logistics into three connected structures:
+1. **Right-Side Drone Cargo Drop-Off Annex (`x = +9.8`):** Features an animated rooftop clamshell hatch (`Uab_RoofHatch_L/R` at `Socket_RoofDrop`) receiving Cargo Drone ingot drops and feeding them through an **enclosed illuminated transfer corridor** (`x = +6.45`) into the central vault.
+2. **Central Glass-Roofed 500-Bar Nanitium Vault (`x = 0.0`):** Sealed on all four sides with solid gunmetal armor walls and vertical pilasters (no exterior doors), topped by a **large transparent cyan-tinted glass skylight (`Uab_MainVaultGlassRoof`)**. Inside, a `MultiMeshInstance3D` (`MAX_INGOT_BARS = 500`, arranged in a `5 × 10 × 10` palletized stack on `Uab_VaultDisplayDeck`) displays the live count of beveled pearlescent-iridescent **Refined Nanitium ingots** (`ResourceHUD.exotic_earths`).
+3. **Left-Side Cylindrical Glass & Metal Fabrication Rotunda (`x = -10.8`):**
+   * Connected to the central vault via a second enclosed transfer corridor (`x = -6.05`), this `6.2m`-tall cylindrical bay (`radius = 4.65m`) features **12 alternating vertical gunmetal armor ribs and curved transparent glass wall segments** (`Uab_FabGlassSeg_*`) beneath a glass dome cap.
+   * **Counter-Rotating Vertical Constructor Rings (`Uab_FabRing_0..2`):** Three concentric segmented steel rings with glowing cyan laser emitters counter-rotate around Y while oscillating vertically (`y = 0.95m` to `5.45m`).
+   * **Ground-Up Standing Fabrication (`reveal_y` Shader):** Clicking any saved blueprint in the **Cog Production Drawer** deducts Power & Nanitium ingots, updates the 500-bar glass vault display, and instantiates the real multi-part 3D vehicle standing stationary on the central turntable facing forward (`rotation.y = PI`). A world-space `reveal_y` clip shader materializes the vehicle **from the ground up** with a glowing cyan weld band as 6 laser beams from the rising rings weld each layer.
+   * **Integrated Exit Corridor & Rollout Gate:** At `72%` fabrication progress, the motorized rollout doors (`Uab_FabDoor_L/R`) at the mouth of the unobstructed front exit tunnel (`y = -8.42`) swing open to `95°`. Upon completion, `ModularUnit.start_bay_rollout()` drives the finished vehicle smoothly from the central turntable down the illuminated exit corridor, through the open doors, and onto the desert rally lane.
 
 ---
 
-## 5. Combat, Ballistics & RTS Command Systems
-
-### 5.1 Multi-Weapon Ballistics (`Projectile.gd`)
-*   **Cannon Shells (`cannon`):** High-energy projectiles subject to gravitational drop (`5.5 m/s²`), trailing volumetric smoke cubes and detonating on impact with dynamic `OmniLight3D` flashes and expanding fire/smoke plumes (`ExplosionVFX.gd`).
-*   **Dual HMG Tracers (`mg`):** Ultra-fast (`54 m/s`) alternating left/right luminous yellow-gold rounds designed for sustained suppression.
-*   **Mini-Pod Rockets (`rocket`):** 3-round staggered salvos (`0.12s` interval) that steer dynamically toward their locked target (`lerp` guidance) with dense smoke trails.
-
-### 5.2 RTS Squad AI & Controls (`TestArena.gd` & `ModularUnit.gd`)
-*   **Selection & Formations:** Left-click individual units or drag a green selection rectangle to group-select squads; units display glowing green ground selection rings and apply soft separation steering (`2.4m` radius) so squads never stack on a single point.
-*   **Automated Target Acquisition:** Units continuously scan the `"enemies"` group within their turret's `attack_range`, smoothly slewing turrets toward targets and opening fire once yaw alignment is within `0.15 rad`.
-
-### 5.3 Keyboard & Mouse Controls
+## 5. Hex Command UI & Controls (`HexCommandUI.gd`)
+* **Hammer Hex (Structure Construction):** Places blueprints for `Matter Collector` (`75 PWR`), `Exotic Refinery` (`200 PWR`), and `Unit Assembly Bay` (`180 PWR`), dispatching a Constructor Truck.
+* **Cog Hex (Unit Assembly Production):** Lists saved blueprints from `UnitDesignerUI.saved_designs` with subsystem stats (`HP`, `SPD`, `FIREPOWER`) and resource costs; clicking any card queues fabrication inside the Cylindrical Rotunda.
+* **Tank Hex (Blue Project Force Design Terminal):** Opens the full-screen 3D vehicle designer (`F2` or `B`) with 360° orbit/zoom `UnitPreview3D` turntable and custom blueprint saving.
+* **Synapse Hex:** Toggles tactical telemetry and neural link overlays.
 
 | Input | Action |
 | :--- | :--- |
 | **Left-Click / Drag-Box** | Select single unit or drag-select squad |
-| **Right-Click Ground** | Move selected squad in grid formation |
+| **Right-Click Ground / Node** | Move squad in formation, or order Harvester to mine/dock |
 | **Right-Click Enemy** | Assign focus-fire attack target |
 | **`W A S D` / `Q E` / Mouse Wheel** | Pan camera, rotate camera yaw, and zoom |
 | **`F2` or `B`** | Open / Close **Blue Project Force Design** terminal |
 | **`T`** | Cycle propulsion live (`Wheels` → `Tracks` → `Hover`) on selected units |
 | **`Space`** | Manual test-fire selected units' weapons |
-
----
-
-## 6. Planned Next Milestones
-1.  **Power Economy, Oil Derricks & Factory Queue:** Capturable Oil Derricks generating Power over time, real resource deduction when deploying blueprints, and a bottom-screen Factory production bar.
-2.  **Scavenger Counter-Attacks & Player Unit Health:** Armed Scavenger bunkers and Raider buggies that return fire, floating 3D health bars on player units, and wreck explosions.
-3.  **Base Construction & Constructor Trucks:** A Constructor/Truck turret capable of driving to placed blueprints to erect Power Generators, Factories, and Defensive Hardpoints.
-
-## Recent Milestone Updates — Nanitium Supply Chain, Unit Assembly Bay & Hex Command UI
-* **Exotic Earth & Root Nanitium Extraction:**
-  * Single central Exotic Earth deposit featuring ground fissures, crystalline tree & crack-sprouting roots, and turbulent swirling nanite/miasma particle flows.
-  * Enclosed armored Exotic Harvester with top glass viewport showing real-time liquefied Root Nanitium fill and symmetrical rear discharge into the Exotic Refinery's hexagonal steel-grate smelting pit.
-* **Exotic Refinery & Aerial Nanitium Ingot Logistics:**
-  * High-contrast `1024x1024` weathered steel/pewter industrial refinery with right-flank annex wing, overhead welded transfer pipes, concave recessed red-scanning AI optic, and muted-blue vapor/nanite exhaust stacks.
-  * Three sequential `Processed Nanitium` reactor tanks (`300` capacity each, synced 1:1 with Harvester loads) that drain once full, opening the rooftop clamshell dome to launch a **Dual-Rotor Aerial Cargo Drone** carrying **10 beveled pearlescent rainbow Refined Nanitium ingots** (`+10` ingots per run; players start with `0` Refined Nanitium).
-* **Unit Assembly Bay & Rebalanced Economy:**
-  * Drive-through **Unit Assembly Bay** (`180 PWR`) with animated front/rear hazard-chevron bay doors, hydraulic rams, cyan plasma conduits, and a rooftop cargo hatch receiving aerial ingot drops.
-  * Basic units (Viper chassis, Wheels, Tracks, Twin MG, Light Cannon, Mini-Pod Rocket, Constructor Truck) require only Hydrocarbon Power, while advanced subsystems (Cobra Heavy Chassis, Electro-Gravitic Hover) require `4-5` Refined Nanitium ingots.
-* **Hex Command UI Separation:**
-  * **Hammer Hex:** Structure Construction Bay (`Matter Collector`, `Exotic Refinery`, `Unit Assembly Bay`).
-  * **Cog Hex:** Dedicated Unit Assembly Production drawer listing saved blueprints, stats (`HP`, `SPD`, `FIREPOWER`), and build costs.
-  * **Tank Hex:** Opens the Blue Project Force Design screen for customizing and saving new unit blueprints.

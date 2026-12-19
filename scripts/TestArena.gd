@@ -1,4 +1,5 @@
 extends Node3D
+const MarauderScript := preload("res://scripts/enemies/MarauderMeleeUnit.gd")
 
 const TargetScript = preload("res://scripts/entities/ScavengerTarget.gd")
 const UnitScript = preload("res://scripts/units/ModularUnit.gd")
@@ -12,6 +13,8 @@ const RefineryHoloScene = preload("res://assets/models/buildings/exotic_refinery
 const RefineryScript = preload("res://scripts/world/ExoticRefinery.gd")
 const AssemblyBayHoloScene = preload("res://assets/models/buildings/unit_assembly_bay.glb")
 const AssemblyBayScript = preload("res://scripts/world/UnitAssemblyBay.gd")
+# const PowerSuitScript = preload("res://scripts/units/PowerSuitUnit.gd")
+const SynapseHudScript = preload("res://scripts/ui/SynapseHUD.gd")
 const HarvesterScript = preload("res://scripts/units/ExoticHarvester.gd")
 
 @onready var cam_rig: Node3D = $CameraRig
@@ -35,6 +38,9 @@ var drag_end: Vector2
 var sel_box_ui: Panel
 var designer_ui: CanvasLayer
 var deploy_count: int = 0
+var commander_suit: CharacterBody3D = null
+var synapse_hud: CanvasLayer = null
+var synapse_mode: bool = false
 
 func _ready() -> void:
 	var old_ground = get_node_or_null("Ground")
@@ -56,6 +62,7 @@ func _ready() -> void:
 	hex_ui.production_menu_requested.connect(func(): if designer_ui: hex_ui.refresh_production_cards(designer_ui.saved_designs))
 	hex_ui.design_menu_requested.connect(func(): if designer_ui: designer_ui.modal_bg.visible = !designer_ui.modal_bg.visible)
 	hex_ui.deploy_saved_unit_requested.connect(on_deploy_design_requested)
+	hex_ui.synapse_link_requested.connect(toggle_synapse_link)
 	spawn_sector_entities()
 
 func on_build_structure_requested(sid: String) -> void:
@@ -70,6 +77,8 @@ func start_build_placement(sid: String) -> void:
 	pending_build = sid
 	build_ghost = Node3D.new()
 	var inst := CollectorHoloScene.instantiate() if sid == "matter_collector" else (AssemblyBayHoloScene.instantiate() if sid == "unit_assembly_bay" else RefineryHoloScene.instantiate())
+	if sid == "exotic_refinery": inst.scale = Vector3(1.22, 1.22, 1.22)
+
 	build_ghost.add_child(inst)
 	build_ghost_mat = StandardMaterial3D.new()
 	build_ghost_mat.albedo_color = Color(0.20, 0.90, 1.0, 0.16)
@@ -107,22 +116,39 @@ func setup_designer_ui() -> void:
 	designer_ui.deploy_design_requested.connect(on_deploy_design_requested)
 
 func on_deploy_design_requested(design: Dictionary) -> void:
+	var built_bay: Node3D = null
+	for b in get_tree().get_nodes_in_group("unit_assembly_bays"):
+		if is_instance_valid(b) and b.has_method("is_built") and b.is_built():
+			built_bay = b
+			break
+	if not built_bay:
+		res_hud.flash_message("BUILD A UNIT ASSEMBLY BAY FIRST (HAMMER ICON)")
+		return
 	var c = UnitCatalog.CHASSIS[design["chassis"]]
 	var p = UnitCatalog.PROPULSION[design["prop"]]
 	var t = UnitCatalog.TURRETS[design["turret"]]
 	var cost: float = c["cost"] + p["cost"] + t["cost"]
 	var ex_cost: float = p.get("exotic_cost", 0) + t.get("exotic_cost", 0)
 	if res_hud.power < cost or res_hud.exotic_earths < ex_cost:
-		res_hud.flash_message("INSUFFICIENT RESOURCES (%d PWR / %d EXOTIC)" % [int(cost), int(ex_cost)])
+		res_hud.flash_message("INSUFFICIENT RESOURCES (%d PWR / %d NANITIUM)" % [int(cost), int(ex_cost)])
 		return
 	res_hud.power -= cost
 	res_hud.exotic_earths -= ex_cost
-	var offset = Vector3(-5.0 + (deploy_count % 4) * 3.2, 0.0, 34.0 + int(deploy_count / 4.0) * 3.0)
-	deploy_count += 1
-	var u = spawn_unit(offset, design["chassis"], design["prop"], design["turret"])
-	u.name = design["name"].validate_node_name()
-	u.set_move_target(offset + Vector3(0, 0, -4.0))
+	if built_bay.has_method("sync_ingot_stock_display"):
+		built_bay.sync_ingot_stock_display()
+	if not built_bay.unit_fabricated.is_connected(on_unit_fabricated_from_bay):
+		built_bay.unit_fabricated.connect(on_unit_fabricated_from_bay)
+	built_bay.queue_unit_production(design)
+	res_hud.flash_message("FABRICATING %s IN CYLINDRICAL ROTUNDA..." % design["name"].to_upper())
 
+func on_unit_fabricated_from_bay(design: Dictionary, spawn_pos: Vector3, exit_pos: Vector3) -> void:
+	var lane_off := Vector3(-2.4 + (deploy_count % 3) * 2.4, 0.0, 3.2 + int(deploy_count / 3.0) * 2.6)
+	deploy_count += 1
+	var u = spawn_unit(spawn_pos, design["chassis"], design["prop"], design["turret"])
+	u.name = design["name"].validate_node_name()
+	if u.has_method("start_bay_rollout"):
+		u.start_bay_rollout(exit_pos, exit_pos + lane_off)
+	res_hud.flash_message("%s FABRICATION COMPLETE — ROLLING OUT!" % design["name"].to_upper())
 func spawn_unit(pos: Vector3, c_id: String, p_id: String, t_id: String) -> CharacterBody3D:
 	var u = CharacterBody3D.new()
 	u.set_script(UnitScript)
@@ -152,6 +178,18 @@ func spawn_resource(pos: Vector3, r_type: String, prebuilt_collector: bool = fal
 	return rn
 
 func spawn_sector_entities() -> void:
+	# Deploy Marauder Cyborg Abomination Warbands guarding outer Oil Pools & Exotic Earth Deposit
+	var marauder_coords := [
+		Vector2(28.0, -24.0), Vector2(32.5, -21.0),
+		Vector2(-30.0, -34.0), Vector2(-34.0, -30.5),
+		Vector2(38.0, 28.0), Vector2(42.0, 31.5), Vector2(35.5, 33.0)
+	]
+	for mc in marauder_coords:
+		var m_unit := CharacterBody3D.new()
+		m_unit.set_script(MarauderScript)
+		var my: float = float(terrain.get_height_at(mc.x, mc.y)) if (terrain and terrain.has_method("get_height_at")) else 0.0
+		m_unit.position = Vector3(mc.x, my, mc.y)
+		add_child(m_unit)
 	for r in get_tree().get_nodes_in_group("exotic_refineries"):
 		r.queue_free()
 	for h in get_tree().get_nodes_in_group("harvesters"):
@@ -163,6 +201,12 @@ func spawn_sector_entities() -> void:
 	spawn_unit(Vector3(-3.5, 0.0, 28.5), "cobra", "tracks", "cannon")
 	spawn_unit(Vector3(3.5, 0.0, 28.5), "viper", "hover", "rocket")
 	spawn_unit(Vector3(6.8, 0.0, 25.5), "viper", "wheels", "truck")
+	if is_instance_valid(commander_suit): commander_suit.queue_free()
+# 	commander_suit = CharacterBody3D.new(); commander_suit.set_script(PowerSuitScript); add_child(commander_suit)
+	# commander_suit.global_position = Vector3(0.0, terrain.get_height_at(0.0, 22.0) + 0.1, 22.0)
+	if not is_instance_valid(synapse_hud):
+		synapse_hud = CanvasLayer.new(); synapse_hud.set_script(SynapseHudScript); add_child(synapse_hud)
+
 	spawn_resource(Vector3(-14.0, 0, 26.0), "oil", true)
 	spawn_resource(Vector3(-28.0, 0, 12.0), "oil", false)
 	spawn_resource(Vector3(-34.0, 0, -24.0), "oil", false)
@@ -173,7 +217,27 @@ func spawn_sector_entities() -> void:
 		bunker.set_script(TargetScript)
 		add_child(bunker)
 		bunker.global_position = Vector3(b_pos.x, terrain.get_height_at(b_pos.x, b_pos.z), b_pos.z)
+func toggle_synapse_link() -> void:
+	if not is_instance_valid(commander_suit):
+		res_hud.flash_message("COMMANDER SUIT OFFLINE")
+		return
+	synapse_mode = !synapse_mode
+	# commander_suit.set_synapse_active(synapse_mode)
+	hex_ui.visible = !synapse_mode
+	if synapse_hud: synapse_hud.visible = synapse_mode
+	if not synapse_mode and camera:
+		camera.make_current()
+		res_hud.flash_message("DISCONNECTED SYNAPSE LINK — RTS COMMAND ACTIVE")
+	else:
+		res_hud.flash_message("SYNAPSE LINK ENGAGED — [RMB] RE4 AIM | [LMB] FIRE/MELEE | [TAB] EXIT")
+
 func _process(delta: float) -> void:
+	if Input.is_action_just_pressed("ui_focus_next"):
+		toggle_synapse_link()
+	if synapse_mode:
+		if is_instance_valid(commander_suit) and is_instance_valid(synapse_hud):
+			synapse_hud.update_status(commander_suit.WEAPON_NAMES[commander_suit.weapon_idx], commander_suit.is_aiming)
+		return
 	if designer_ui and designer_ui.modal_bg.visible:
 		return
 	var input_dir = Vector2.ZERO
@@ -228,6 +292,7 @@ func update_build_ghost() -> void:
 	build_ghost_mat.emission = em
 
 func _unhandled_input(event: InputEvent) -> void:
+	if synapse_mode: return
 	if event is InputEventKey and event.pressed and (event.keycode == KEY_F2 or event.keycode == KEY_B):
 		if not (designer_ui and designer_ui.modal_bg.visible and designer_ui.name_input.has_focus()):
 			designer_ui.toggle_menu()
@@ -329,7 +394,7 @@ func confirm_build_placement() -> void:
 		add_child(ref)
 		ref.global_position = place_pos
 		ref.construction_completed.connect(func(completed_ref: Node3D):
-			spawn_harvester_for_refinery(completed_ref.global_position)
+			spawn_harvester_for_refinery(completed_ref.get_approach_world_pos())
 			res_hud.flash_message("REFINERY COMPLETE — EXOTIC HARVESTER DEPLOYED!")
 		)
 		truck.set_build_target(ref)

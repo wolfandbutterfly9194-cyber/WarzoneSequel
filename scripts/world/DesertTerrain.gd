@@ -9,6 +9,22 @@ const EXOTIC_FIELDS := [Vector2(18.0, 32.0)]
 func _ready() -> void:
     build_terrain_mesh()
 
+func _process(_delta: float) -> void:
+    var holes: Array[Vector2] = []
+    for r in get_tree().get_nodes_in_group("exotic_refineries"):
+        if is_instance_valid(r) and (not r.has_method("is_built") or r.is_built()):
+            var rp := (r as Node3D).global_position
+            holes.append(Vector2(rp.x, rp.z + 3.93))
+    var count := holes.size()
+    while holes.size() < 8:
+        holes.append(Vector2(99999.0, 99999.0))
+    for child in get_children():
+        if child is MeshInstance3D:
+            var smat := (child as MeshInstance3D).material_override as ShaderMaterial
+            if smat:
+                smat.set_shader_parameter("pit_holes", holes)
+                smat.set_shader_parameter("pit_hole_count", count)
+
 func dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
     var ab := b - a
     var len_sq := ab.length_squared()
@@ -86,10 +102,10 @@ func get_height_at(wx: float, wz: float) -> float:
         for r in get_tree().get_nodes_in_group("exotic_refineries"):
             if is_instance_valid(r) and r.is_built():
                 var rp := (r as Node3D).global_position
-                var pit_center := Vector2(rp.x, rp.z + 3.225)
+                var pit_center := Vector2(rp.x, rp.z + 3.93)
                 var d_pit := Vector2(wx, wz).distance_to(pit_center)
-                if d_pit < 3.12:
-                    pit_cut = maxf(pit_cut, (1.0 - smoothstep(2.38, 3.05, d_pit)) * 2.55)
+                if d_pit < 3.25:
+                    pit_cut = maxf(pit_cut, (1.0 - smoothstep(2.45, 3.25, d_pit)) * 2.85)
     var crevice := pow(compute_fissure_depth(wx, wz), 0.85)
     return base_h - crevice * 1.45 - pit_cut
 func is_near_exotic_field(wx: float, wz: float) -> bool:
@@ -114,7 +130,12 @@ func build_terrain_mesh() -> void:
             var h_a := get_height_no_crevice(x0, z0); var h_b := get_height_no_crevice(x0 + 2.0, z0 + 2.0)
             var h_c := get_height_no_crevice(x0 + 2.0, z0); var h_d := get_height_no_crevice(x0, z0 + 2.0)
             var is_slope := maxf(absf(h_a - h_b), absf(h_c - h_d)) > 0.18
-            var sub := 10 if is_near_exotic_field(x0 + 1.0, z0 + 1.0) else (4 if is_slope else 1)
+            var near_pit := false
+            if is_inside_tree():
+                for r in get_tree().get_nodes_in_group("exotic_refineries"):
+                    if is_instance_valid(r) and Vector2(x0 + 1.0, z0 + 1.0).distance_to(Vector2((r as Node3D).global_position.x, (r as Node3D).global_position.z + 3.225)) < 4.5:
+                        near_pit = true; break
+            var sub := 10 if (is_near_exotic_field(x0 + 1.0, z0 + 1.0) or near_pit) else (4 if is_slope else 1)
             var step := TILE_SIZE / float(sub)
 
             for sz in range(sub):
@@ -142,6 +163,8 @@ shader_type spatial;
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D cliff_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D norm_tex : hint_normal, filter_linear_mipmap_anisotropic;
+uniform vec2 pit_holes[8];
+uniform int pit_hole_count = 0;
 varying vec3 world_pos;
 varying vec3 world_nrm;
 varying float crevice_depth;
@@ -153,6 +176,11 @@ void vertex() {
 }
 
 void fragment() {
+    for (int pi = 0; pi < pit_hole_count; pi++) {
+        if (length(world_pos.xz - pit_holes[pi]) < 2.95) {
+            discard;
+        }
+    }
     vec2 wall_shift = vec2(world_pos.y * 0.28, world_pos.y * 0.28) * smoothstep(0.05, 0.45, crevice_depth);
     vec2 uv_near = world_pos.xz * 0.075 + wall_shift;
     vec2 uv_far  = world_pos.xz * 0.017 + vec2(0.37, 0.61) + wall_shift * 0.3;
@@ -250,24 +278,48 @@ func flatten_building_pad(center: Vector3, half_ext: Vector2, blend_margin: floa
             var am := mi.mesh as ArrayMesh
             var mdt := MeshDataTool.new()
             if mdt.create_from_surface(am, 0) == OK:
+                var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
                 var pit_c := Vector2(center.x + pit_offset.x, center.z + pit_offset.y)
-                for i in range(mdt.get_vertex_count()):
-                    var v := mdt.get_vertex(i)
-                    var dx := maxf(0.0, absf(v.x - (center.x + 1.6)) - (half_ext.x + 1.8))
-                    var dz := maxf(0.0, absf(v.z - center.z) - half_ext.y)
+                var shape_pt := func(p: Vector3) -> Vector3:
+                    var out := p
+                    var dx := maxf(0.0, absf(out.x - (center.x + 1.6)) - (half_ext.x + 1.8))
+                    var dz := maxf(0.0, absf(out.z - center.z) - half_ext.y)
                     var box_dist := Vector2(dx, dz).length()
                     if box_dist < blend_margin:
-                        var t := 1.0 - smoothstep(0.0, blend_margin, box_dist)
-                        v.y = lerpf(v.y, center.y - 0.04, t)
+                        out.y = lerpf(out.y, center.y - 0.03, 1.0 - smoothstep(0.0, blend_margin, box_dist))
                     if pit_rad > 0.0:
-                        var d_pit := Vector2(v.x, v.z).distance_to(pit_c)
+                        var d_pit := Vector2(out.x, out.z).distance_to(pit_c)
                         if d_pit < pit_rad:
-                            var pt := 1.0 - smoothstep(2.38, pit_rad, d_pit)
-                            v.y = lerpf(v.y, center.y - pit_depth, pt)
-                    mdt.set_vertex(i, v)
-                am.clear_surfaces()
-                mdt.commit_to_surface(am)
+                            out.y = lerpf(out.y, center.y - pit_depth, 1.0 - smoothstep(2.45, pit_rad, d_pit))
+                    return out
+                for fi in range(mdt.get_face_count()):
+                    var v0 := mdt.get_vertex(mdt.get_face_vertex(fi, 0))
+                    var v1 := mdt.get_vertex(mdt.get_face_vertex(fi, 1))
+                    var v2 := mdt.get_vertex(mdt.get_face_vertex(fi, 2))
+                    var fc := (v0 + v1 + v2) / 3.0
+                    if Vector2(fc.x - center.x, fc.z - center.z).length() < 12.5:
+                        var m01 := (v0 + v1) * 0.5; var m12 := (v1 + v2) * 0.5; var m20 := (v2 + v0) * 0.5
+                        for sub_tri in [[v0, m01, m20], [m01, v1, m12], [m20, m12, v2], [m01, m12, m20]]:
+                            for sv in sub_tri:
+                                var sp: Vector3 = shape_pt.call(sv)
+                                st.set_uv(Vector2(sp.x * 0.08, sp.z * 0.08)); st.set_uv2(Vector2(0.0, 0.0)); st.add_vertex(sp)
+                    else:
+                        for sv in [v0, v1, v2]:
+                            st.set_uv(Vector2(sv.x * 0.08, sv.z * 0.08)); st.set_uv2(Vector2(0.0, 0.0)); st.add_vertex(sv)
+                st.generate_normals(); st.generate_tangents()
+                am.clear_surfaces(); st.commit(am)
                 for sc in mi.get_children():
                     if sc is StaticBody3D:
                         sc.queue_free()
                 mi.create_trimesh_collision()
+                var smat := mi.material_override as ShaderMaterial
+                if smat:
+                    var holes: Array[Vector2] = []
+                    for r in get_tree().get_nodes_in_group("exotic_refineries"):
+                        if is_instance_valid(r) and (not r.has_method("is_built") or r.is_built()):
+                            var rp := (r as Node3D).global_position
+                            holes.append(Vector2(rp.x, rp.z + 3.93))
+                    while holes.size() < 8:
+                        holes.append(Vector2(99999.0, 99999.0))
+                    smat.set_shader_parameter("pit_holes", holes)
+                    smat.set_shader_parameter("pit_hole_count", get_tree().get_nodes_in_group("exotic_refineries").size())

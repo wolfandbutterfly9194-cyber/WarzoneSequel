@@ -25,6 +25,10 @@ var body_root: Node3D
 var current_prop_node: Node3D
 var target_pos: Vector3
 var has_target: bool = false
+var bay_rollout_exit: Vector3 = Vector3.ZERO
+var bay_rollout_rally: Vector3 = Vector3.ZERO
+var is_bay_rolling_out: bool = false
+var rollout_waypoints: Array[Vector3] = []
 var combat_target: Node3D = null
 var build_target: Node3D = null
 var weld_beam: MeshInstance3D = null
@@ -53,7 +57,11 @@ var recoil_offset: float = 0.0
 
 func _ready() -> void:
 	add_to_group("player_units")
-	target_pos = global_position
+	if rollout_waypoints.size() > 0:
+		target_pos = rollout_waypoints[0]
+		has_target = true
+	else:
+		target_pos = global_position
 	body_root = Node3D.new()
 	add_child(body_root)
 	create_selection_ring()
@@ -70,6 +78,15 @@ func create_selection_ring() -> void:
 	selection_ring.scale = Vector3(1.0, 0.15, 1.0); selection_ring.position.y = 0.05
 	selection_ring.visible = false; add_child(selection_ring)
 
+func start_bay_rollout(exit_pt: Vector3, rally_pt: Vector3) -> void:
+	bay_rollout_exit = exit_pt
+	bay_rollout_rally = rally_pt
+	is_bay_rolling_out = true
+	collision_layer = 0
+	collision_mask = 0
+	rotation.y = PI
+	target_pos = exit_pt
+	has_target = true
 func set_selected(selected: bool) -> void:
 	is_selected = selected
 	if selection_ring: selection_ring.visible = selected
@@ -133,8 +150,9 @@ func spawn_barrel_smoke(pos: Vector3, dir: Vector3) -> void:
 	var puff = CPUParticles3D.new(); puff.one_shot = true; puff.explosiveness = 1.0; puff.amount = 6; puff.lifetime = 0.35
 	puff.direction = (dir + Vector3(0, 0.35, 0)).normalized(); puff.spread = 25.0; puff.initial_velocity_min = 1.8; puff.initial_velocity_max = 4.0; puff.gravity = Vector3(0, 1.2, 0)
 	var curve = Curve.new(); curve.add_point(Vector2(0.0, 1.0)); curve.add_point(Vector2(1.0, 0.0)); puff.scale_amount_curve = curve
-	var pmesh = SphereMesh.new(); pmesh.radius = 0.10; pmesh.height = 0.20; pmesh.radial_segments = 6; pmesh.rings = 4
-	var pmat = StandardMaterial3D.new(); pmat.albedo_color = Color(0.65, 0.65, 0.65, 0.5); pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var pmesh = QuadMesh.new(); pmesh.size = Vector2(0.55, 0.55)
+	var pmat = StandardMaterial3D.new(); if ResourceLoader.exists("res://addons/kenney_particle_pack/smoke_07.png"): pmat.albedo_texture = ResourceLoader.load("res://addons/kenney_particle_pack/smoke_07.png") as Texture2D
+	pmat.albedo_color = Color(0.75, 0.72, 0.68, 0.55); pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; pmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmesh.material = pmat; puff.mesh = pmesh; puff.position = pos; get_tree().current_scene.add_child(puff); puff.emitting = true
 	get_tree().create_timer(0.45).timeout.connect(puff.queue_free)
 
@@ -168,11 +186,28 @@ func _physics_process(delta: float) -> void:
 		burst_timer -= delta
 		if burst_timer <= 0.0:
 			spawn_single_shot(); burst_remaining -= 1; burst_timer = 0.12
+	if is_bay_rolling_out:
+		var flat_exit := Vector3(bay_rollout_exit.x - global_position.x, 0.0, bay_rollout_exit.z - global_position.z)
+		if flat_exit.length() > 0.35:
+			var dir_e := flat_exit.normalized()
+			rotation.y = lerp_angle(rotation.y, atan2(-dir_e.x, -dir_e.z), 10.0 * delta)
+			global_position += dir_e * maxf(move_speed, 6.5) * delta
+			animate_parts(delta, maxf(move_speed, 6.5), 0.0, 0.0)
+			return
+		else:
+			is_bay_rolling_out = false
+			collision_layer = 1
+			collision_mask = 1
+			set_move_target(bay_rollout_rally)
 	process_constructor_ai(delta)
 	update_combat_ai(delta)
 	var forward_speed: float = 0.0; var steer_angle: float = 0.0; var turn_rate: float = 0.0
 	if has_target:
 		var to_target = target_pos - global_position; to_target.y = 0.0
+		if to_target.length() <= 0.65 and rollout_waypoints.size() > 1:
+			rollout_waypoints.pop_front()
+			target_pos = rollout_waypoints[0]
+			to_target = target_pos - global_position; to_target.y = 0.0
 		if to_target.length() > 0.45:
 			var angle_diff = (-global_transform.basis.z).signed_angle_to(to_target.normalized(), Vector3.UP)
 			turn_rate = clamp(angle_diff, -turn_speed * delta, turn_speed * delta)
@@ -268,8 +303,8 @@ func process_constructor_ai(delta: float) -> void:
 		build_target = null
 		if weld_beam: weld_beam.visible = false
 		return
-	var dist := global_position.distance_to(build_target.global_position)
-	if dist <= 9.2:
+	var weld_reach := 16.5 if build_target.is_in_group("unit_assembly_bays") else 10.5; var dist := global_position.distance_to(build_target.global_position)
+	if dist <= weld_reach:
 		set_move_target(global_position)
 		var to_pool := build_target.global_position - global_position; to_pool.y = 0
 		if turret_node and to_pool.length() > 0.1:

@@ -8,6 +8,7 @@ var hint_label: Label
 var msg_timer: float = 0.0
 
 func _ready() -> void:
+    layer = 12
     var bar := PanelContainer.new(); bar.position = Vector2(230, 16)
     var style := StyleBoxFlat.new()
     style.bg_color = Color(0.06, 0.09, 0.08, 0.92); style.border_color = Color(0.25, 0.85, 0.45, 0.85)

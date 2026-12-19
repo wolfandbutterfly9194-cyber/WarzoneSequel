@@ -4,6 +4,7 @@ signal build_structure_requested(struct_id: String)
 signal production_menu_requested()
 signal design_menu_requested()
 signal deploy_saved_unit_requested(design: Dictionary)
+signal synapse_link_requested()
 
 const CollectorPreviewScene = preload("res://assets/models/resources/matter_collector.glb")
 const RefineryPreviewScene = preload("res://assets/models/buildings/exotic_refinery.glb")
@@ -17,6 +18,7 @@ var prod_cards_row: HBoxContainer
 var hammer_hovered: bool = false
 var cog_hovered: bool = false
 var tank_hovered: bool = false
+var synapse_hovered: bool = false
 var cog_angle: float = 0.0
 var build_menu_open: bool = false
 var prod_menu_open: bool = false
@@ -35,12 +37,12 @@ func _ready() -> void:
 
 	var anchor := Control.new()
 	anchor.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	anchor.offset_left = 14; anchor.offset_top = -268; anchor.offset_right = 860; anchor.offset_bottom = -14
+	anchor.offset_left = 14; anchor.offset_top = -274; anchor.offset_right = 860; anchor.offset_bottom = -6
 	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(anchor)
 
 	hex_control = Control.new()
-	hex_control.custom_minimum_size = Vector2(254, 254); hex_control.size = Vector2(254, 254)
+	hex_control.custom_minimum_size = Vector2(268, 268); hex_control.size = Vector2(268, 268)
 	hex_control.mouse_filter = Control.MOUSE_FILTER_STOP
 	hex_control.draw.connect(_on_hex_draw)
 	hex_control.gui_input.connect(_on_hex_input)
@@ -195,11 +197,12 @@ func refresh_production_cards(designs: Array) -> void:
 
 func _on_hex_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		var was_h := hammer_hovered; var was_c := cog_hovered; var was_t := tank_hovered
+		var was_h := hammer_hovered; var was_c := cog_hovered; var was_t := tank_hovered; var was_s := synapse_hovered
 		hammer_hovered = event.position.distance_to(outer_centers[0]) <= OUTER_R
 		cog_hovered = event.position.distance_to(outer_centers[1]) <= OUTER_R
 		tank_hovered = event.position.distance_to(outer_centers[2]) <= OUTER_R
-		if was_h != hammer_hovered or was_c != cog_hovered or was_t != tank_hovered: hex_control.queue_redraw()
+		synapse_hovered = event.position.distance_to(outer_centers[3]) <= OUTER_R
+		if was_h != hammer_hovered or was_c != cog_hovered or was_t != tank_hovered or was_s != synapse_hovered: hex_control.queue_redraw()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if event.position.distance_to(outer_centers[0]) <= OUTER_R:
 			build_menu_open = !build_menu_open
@@ -218,9 +221,13 @@ func _on_hex_input(event: InputEvent) -> void:
 			build_drawer.visible = false; prod_drawer.visible = false
 			design_menu_requested.emit()
 			hex_control.queue_redraw(); hex_control.accept_event()
+		elif event.position.distance_to(outer_centers[3]) <= OUTER_R:
+			build_menu_open = false; prod_menu_open = false
+			build_drawer.visible = false; prod_drawer.visible = false
+			synapse_link_requested.emit()
+			hex_control.queue_redraw(); hex_control.accept_event()
 		elif event.position.distance_to(CENTER_POS) <= 118.0:
 			hex_control.accept_event()
-
 func _on_hex_draw() -> void:
 	hex_control.draw_circle(CENTER_POS, 118.0, Color(0.04, 0.06, 0.08, 0.88))
 	hex_control.draw_arc(CENTER_POS, 118.0, 0, TAU, 48, Color(0.24, 0.62, 0.88, 0.70), 2.0, true)
@@ -230,8 +237,9 @@ func _on_hex_draw() -> void:
 		var is_hammer := (i == 0)
 		var is_cog := (i == 1)
 		var is_tank := (i == 2)
-		var active_btn := (is_hammer and (build_menu_open or hammer_hovered)) or (is_cog and (prod_menu_open or cog_hovered)) or (is_tank and tank_hovered)
-		var is_bound := is_hammer or is_cog or is_tank
+		var is_synapse := (i == 3)
+		var active_btn := (is_hammer and (build_menu_open or hammer_hovered)) or (is_cog and (prod_menu_open or cog_hovered)) or (is_tank and tank_hovered) or (is_synapse and synapse_hovered)
+		var is_bound := is_hammer or is_cog or is_tank or is_synapse
 		var fill := Color(0.08, 0.12, 0.15, 0.96)
 		var edge := Color(0.22, 0.36, 0.46, 0.80)
 		if is_bound:
@@ -258,6 +266,25 @@ func _on_hex_draw() -> void:
 			hex_control.draw_rect(Rect2(c + Vector2(-9, -3), Vector2(18, 6)), Color(0.88, 0.95, 1.0))
 			hex_control.draw_rect(Rect2(c + Vector2(-5, -8), Vector2(10, 5)), Color(0.45, 0.90, 1.0))
 			hex_control.draw_line(c + Vector2(5, -5.5), c + Vector2(13, -5.5), Color(0.95, 0.98, 1.0), 2.4, true)
+		elif is_synapse:
+			# Cybernetic Blue-Project Brain Icon (Glowing Cyan Cortex + Circuit Nodes + Silver Neural Stem)
+			var top_lobe := PackedVector2Array([
+				c + Vector2(-12, 1), c + Vector2(-13, -4), c + Vector2(-9, -9), c + Vector2(-2, -12),
+				c + Vector2(6, -11), c + Vector2(12, -7), c + Vector2(13, -1), c + Vector2(9, 3),
+				c + Vector2(2, 2), c + Vector2(-4, 4), c + Vector2(-10, 4)
+			])
+			hex_control.draw_colored_polygon(top_lobe, Color(0.10, 0.42, 0.78, 0.88))
+			var tring := top_lobe.duplicate(); tring.append(top_lobe[0])
+			hex_control.draw_polyline(tring, Color(0.45, 0.94, 1.0), 1.9, true)
+			# Cybernetic Cerebellum & Chrome Neural Stem
+			hex_control.draw_circle(c + Vector2(6, 6), 4.2, Color(0.14, 0.52, 0.88, 0.92))
+			hex_control.draw_arc(c + Vector2(6, 6), 4.2, 0.0, PI * 1.3, 12, Color(0.45, 0.94, 1.0), 1.7, true)
+			hex_control.draw_line(c + Vector2(-1, 4), c + Vector2(-2, 12), Color(0.75, 0.88, 0.98), 2.8, true)
+			# Glowing Cyan Circuit Traces & Neural Nodes
+			hex_control.draw_polyline(PackedVector2Array([c + Vector2(-8, -4), c + Vector2(-4, -7), c + Vector2(1, -4), c + Vector2(6, -7)]), Color(0.55, 0.98, 1.0), 1.6, true)
+			hex_control.draw_polyline(PackedVector2Array([c + Vector2(-6, 0), c + Vector2(-1, -1), c + Vector2(5, 0)]), Color(0.55, 0.98, 1.0), 1.5, true)
+			for np in [c + Vector2(-4, -7), c + Vector2(6, -7), c + Vector2(-1, -1)]:
+				hex_control.draw_circle(np, 2.0, Color(0.85, 1.0, 1.0))
 
 	var c_pts := hex_poly(CENTER_POS, CENTER_R)
 	hex_control.draw_colored_polygon(c_pts, Color(0.04, 0.11, 0.20, 0.98))

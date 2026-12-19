@@ -122,20 +122,40 @@ mat_conc  = make_mat("Ref_CastConcrete", cn_alb, cn_nrm, 0.04, 0.72)
 mat_haz   = make_mat("Ref_SafetyHazard", hz_alb, st_nrm, 0.25, 0.48)
 mat_glow  = make_mat("Ref_PlasmaFluid",  pl_alb, st_nrm, 0.08, 0.16, 1.55)
 mat_ore   = make_mat("Ref_CrystalOre",   pl_alb, cn_nrm, 0.25, 0.26, 1.75)
+mat_pit_well = bpy.data.materials.new(name="Ref_DeepPitWell"); mat_pit_well.use_nodes = True
+pbsdf = mat_pit_well.node_tree.nodes.get("Principled BSDF")
+pbsdf.inputs["Base Color"].default_value = (0.012, 0.015, 0.022, 1.0)
+pbsdf.inputs["Metallic"].default_value = 0.85
+pbsdf.inputs["Roughness"].default_value = 0.28
 robjs = []
 
 S = 1.5; pit_y = -2.15 * S; hex_r = 1.70 * S; haz_r = 1.96 * S; outer_hex_r = 2.26 * S
 bm_pad = bmesh.new(); uv_p = bm_pad.loops.layers.uv.verify()
-rect_pts = [(-3.75 * S, -4.25 * S), (3.75 * S, -4.25 * S), (3.75 * S, 4.45 * S), (-3.75 * S, 4.45 * S)]
+rect_pts = [(-3.85 * S, -4.35 * S), (6.75 * S, -4.35 * S), (6.75 * S, 5.45 * S), (-3.85 * S, 5.45 * S)]
 hex_pts = [(math.cos(math.radians(k * 60.0)) * outer_hex_r, pit_y + math.sin(math.radians(k * 60.0)) * outer_hex_r) for k in range(6)]
-deck_top_r = [bm_pad.verts.new((px, py, 0.22)) for px, py in rect_pts]; deck_bot_r = [bm_pad.verts.new((px, py, -0.35)) for px, py in rect_pts]; deck_top_h = [bm_pad.verts.new((px, py, 0.22)) for px, py in hex_pts]
+deck_top_r = [bm_pad.verts.new((px, py, 0.22)) for px, py in rect_pts]; deck_bot_r = [bm_pad.verts.new((px, py, -0.45)) for px, py in rect_pts]; deck_top_h = [bm_pad.verts.new((px, py, 0.22)) for px, py in hex_pts]
 for i in range(4):
     ni = (i + 1) % 4; bm_pad.faces.new((deck_bot_r[i], deck_bot_r[ni], deck_top_r[ni], deck_top_r[i]))
 for fv in [(deck_top_r[0], deck_top_r[1], deck_top_h[5], deck_top_h[4]), (deck_top_r[1], deck_top_h[0], deck_top_h[5]), (deck_top_r[1], deck_top_r[2], deck_top_h[1], deck_top_h[0]), (deck_top_r[2], deck_top_r[3], deck_top_h[2], deck_top_h[1]), (deck_top_r[3], deck_top_h[3], deck_top_h[2]), (deck_top_r[3], deck_top_r[0], deck_top_h[4], deck_top_h[3])]:
     f = bm_pad.faces.new(fv)
-    for l in f.loops: l[uv_p].uv = (l.vert.co.x * 0.22 + 0.5, l.vert.co.y * 0.22 + 0.5)
+    for l in f.loops: l[uv_p].uv = (l.vert.co.x * 0.14 + 0.5, l.vert.co.y * 0.14 + 0.5)
 pad_m = bpy.data.meshes.new("Refinery_DeckMesh"); bm_pad.to_mesh(pad_m); bm_pad.free()
-pad = bpy.data.objects.new("Refinery_Pad", pad_m); bpy.context.collection.objects.link(pad); pad.data.materials.append(mat_grate); robjs.append(pad)
+pad = bpy.data.objects.new("Refinery_Pad", pad_m); bpy.context.collection.objects.link(pad); pad.data.materials.append(mat_conc); robjs.append(pad)
+
+# Raised beveled concrete/steel perimeter curbs & hazard lane strips around the expanded concrete pad
+for cname, cloc, csc, cmat in [
+    ("PadCurb_F", (1.45 * S, -4.42 * S, 0.24), (10.76 * S, 0.20 * S, 0.18), mat_trim),
+    ("PadCurb_B", (1.45 * S,  5.52 * S, 0.24), (10.76 * S, 0.20 * S, 0.18), mat_trim),
+    ("PadCurb_L", (-3.92 * S, 0.55 * S, 0.24), (0.20 * S, 10.08 * S, 0.18), mat_trim),
+    ("PadCurb_R", (6.82 * S,  0.55 * S, 0.24), (0.20 * S, 10.08 * S, 0.18), mat_trim),
+    ("LaneHaz_L", (-1.55 * S, -3.35 * S, 0.23), (0.16 * S, 1.85 * S, 0.03), mat_haz),
+    ("LaneHaz_R", ( 1.55 * S, -3.35 * S, 0.23), (0.16 * S, 1.85 * S, 0.03), mat_haz),
+    ("BayHaz_L",  ( 4.10 * S, -1.85 * S, 0.23), (0.16 * S, 4.20 * S, 0.03), mat_haz),
+    ("BayHaz_R",  ( 6.05 * S, -1.85 * S, 0.23), (0.16 * S, 4.20 * S, 0.03), mat_haz),
+]:
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=cloc)
+    co = bpy.context.active_object; co.name = cname; co.scale = csc; bpy.ops.object.transform_apply(scale=True)
+    finish_part(co, 0.015, 0.25); co.data.materials.append(cmat); robjs.append(co)
 
 bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, -4.45 * S, 0.10))
 step = bpy.context.active_object; step.name = "Refinery_EntryStep"; step.scale = (2.1 * S, 0.55 * S, 0.22); bpy.ops.object.transform_apply(scale=True); finish_part(step, 0.02); step.data.materials.append(mat_trim); robjs.append(step)
@@ -144,7 +164,7 @@ bm_pit = bmesh.new(); uv_pit = bm_pit.loops.layers.uv.verify()
 v_out = [bm_pit.verts.new((math.cos(math.radians(k*60.0))*outer_hex_r, pit_y + math.sin(math.radians(k*60.0))*outer_hex_r, 0.28)) for k in range(6)]
 v_haz = [bm_pit.verts.new((math.cos(math.radians(k*60.0))*haz_r, pit_y + math.sin(math.radians(k*60.0))*haz_r, 0.29)) for k in range(6)]
 v_in  = [bm_pit.verts.new((math.cos(math.radians(k*60.0))*hex_r, pit_y + math.sin(math.radians(k*60.0))*hex_r, 0.30)) for k in range(6)]
-v_bot = [bm_pit.verts.new((math.cos(math.radians(k*60.0))*(hex_r*0.78), pit_y + math.sin(math.radians(k*60.0))*(hex_r*0.78), -2.10)) for k in range(6)]
+v_bot = [bm_pit.verts.new((math.cos(math.radians(k*60.0))*(hex_r*0.82), pit_y + math.sin(math.radians(k*60.0))*(hex_r*0.82), -2.10)) for k in range(6)]
 for k in range(6):
     nk = (k + 1) % 6
     fc = bm_pit.faces.new((v_out[k], v_out[nk], v_haz[nk], v_haz[k])); fc.material_index = 0
@@ -159,7 +179,7 @@ pit_m = bpy.data.meshes.new("Refinery_3DPitMesh"); bm_pit.to_mesh(pit_m); bm_pit
 pit_obj = bpy.data.objects.new("Refinery_3DHexPit", pit_m); bpy.context.collection.objects.link(pit_obj)
 pit_obj.data.materials.append(mat_conc); pit_obj.data.materials.append(mat_haz); pit_obj.data.materials.append(mat_gun); pit_obj.data.materials.append(mat_grate); robjs.append(pit_obj)
 
-bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.50, location=(0, pit_y, -1.75))
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.45, location=(0, pit_y, -1.75))
 pit_ore = bpy.context.active_object; pit_ore.name = "Pit_OrePile"; pit_ore.scale = (1.12, 1.12, 0.95); bpy.ops.object.transform_apply(scale=True); pit_ore.data.materials.append(mat_ore); robjs.append(pit_ore)
 for side, sign in [("L", -1.0), ("R", 1.0)]:
     hinge_x = sign * hex_r
@@ -169,10 +189,13 @@ for side, sign in [("L", -1.0), ("R", 1.0)]:
     ang_top = math.radians(60.0) if sign > 0 else math.radians(120.0); ang_bot = math.radians(-60.0) if sign > 0 else math.radians(-120.0)
     pts_2d = [(0.0, 0.0), (math.cos(ang_top)*hex_r - hinge_x, math.sin(ang_top)*hex_r), (-hinge_x, math.sin(ang_top)*hex_r), (-hinge_x, math.sin(ang_bot)*hex_r), (math.cos(ang_bot)*hex_r - hinge_x, math.sin(ang_bot)*hex_r)]
     bot_v = [bm_d.verts.new((px, py, -0.05)) for px, py in pts_2d]; top_v = [bm_d.verts.new((px, py, 0.05)) for px, py in pts_2d]
-    bm_d.faces.new(bot_v[::-1]); ft = bm_d.faces.new(top_v)
-    for l in ft.loops: l[uv_d].uv = (l.vert.co.x * 0.22 + 0.5, l.vert.co.y * 0.22 + 0.5)
+    fb = bm_d.faces.new(bot_v[::-1]); ft = bm_d.faces.new(top_v)
+    for f_face in (fb, ft):
+        for l in f_face.loops: l[uv_d].uv = (l.vert.co.x * 0.28 + 0.5, l.vert.co.y * 0.28 + 0.5)
     for i in range(len(pts_2d)):
-        ni = (i + 1) % len(pts_2d); bm_d.faces.new((bot_v[i], bot_v[ni], top_v[ni], top_v[i]))
+        ni = (i + 1) % len(pts_2d)
+        fs = bm_d.faces.new((bot_v[i], bot_v[ni], top_v[ni], top_v[i]))
+        for l in fs.loops: l[uv_d].uv = (l.vert.co.x * 0.28, l.vert.co.z * 0.28)
     dm = bpy.data.meshes.new(f"HexDoorMesh_{side}"); bm_d.to_mesh(dm); bm_d.free()
     leaf = bpy.data.objects.new(f"HexDoorLeaf_{side}", dm); bpy.context.collection.objects.link(leaf)
     leaf.data.materials.append(mat_conc); leaf.parent = hinge; robjs.append(leaf)
@@ -253,11 +276,39 @@ b_win = bpy.data.objects.new("Refinery_BridgeWindow", vm); bpy.context.collectio
 
 # Twin Clamshell Opening Reactor Dome + Glowing Rooftop Drone Launch Pad!
 dx_c = -1.45 * S; dy_c = 2.55 * S; dz_c = 3.12 * S; drad = 1.24 * S
-bpy.ops.mesh.primitive_cylinder_add(vertices=28, radius=drad * 1.06, depth=0.24, location=(dx_c, dy_c, dz_c + 0.06))
+bpy.ops.mesh.primitive_torus_add(major_segments=32, minor_segments=8, major_radius=drad * 0.98, minor_radius=0.14, location=(dx_c, dy_c, dz_c + 0.08))
 d_collar = bpy.context.active_object; d_collar.name = "Ref_DomeCollar"; d_collar.data.materials.append(mat_haz); robjs.append(d_collar)
 
-bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=drad * 0.92, depth=0.10, location=(dx_c, dy_c, dz_c + 0.14))
-d_pad = bpy.context.active_object; d_pad.name = "Ref_DomeLaunchPad"; d_pad.data.materials.append(mat_glow); robjs.append(d_pad)
+# Carve true open shaft hole through Refinery_ArmorRoof and Refinery_MainHall using Boolean Difference!
+bpy.ops.mesh.primitive_cylinder_add(vertices=28, radius=drad * 0.87, depth=4.5, location=(dx_c, dy_c, dz_c - 1.2))
+cutter = bpy.context.active_object; cutter.name = "SiloBoolCutter"
+for target_obj in [hall, roof]:
+    b_mod = target_obj.modifiers.new(name="SiloCut", type='BOOLEAN')
+    b_mod.operation = 'DIFFERENCE'; b_mod.object = cutter
+    bpy.context.view_layer.objects.active = target_obj; bpy.ops.object.modifier_apply(modifier="SiloCut")
+bpy.data.objects.remove(cutter, do_unlink=True)
+
+# True 3D Hollow Cylindrical Drone Launch Silo Tube (Dark Grate Floor + Recessed Silo Walls + Subtle Ring Light)
+silo_r = drad * 0.88; silo_d = 2.65 * S
+bm_s = bmesh.new(); uv_s = bm_s.loops.layers.uv.verify()
+s_segs = 28; s_top = []; s_bot = []
+for i in range(s_segs):
+    a = (i / float(s_segs)) * math.tau
+    s_top.append(bm_s.verts.new((dx_c + math.cos(a) * silo_r, dy_c + math.sin(a) * silo_r, dz_c + 0.16)))
+    s_bot.append(bm_s.verts.new((dx_c + math.cos(a) * silo_r, dy_c + math.sin(a) * silo_r, dz_c + 0.16 - silo_d)))
+for i in range(s_segs):
+    ni = (i + 1) % s_segs
+    f = bm_s.faces.new((s_top[ni], s_top[i], s_bot[i], s_bot[ni]))
+    f.material_index = 0
+    for l in f.loops: l[uv_s].uv = (i / float(s_segs) * 4.0, (l.vert.co.z - dz_c) * 0.5)
+fb_s = bm_s.faces.new(list(reversed(s_bot))); fb_s.material_index = 1
+for l in fb_s.loops: l[uv_s].uv = (l.vert.co.x * 0.5, l.vert.co.y * 0.5)
+sm_tube = bpy.data.meshes.new("DroneSiloTubeMesh"); bm_s.to_mesh(sm_tube); bm_s.free()
+silo_obj = bpy.data.objects.new("Ref_DomeSiloTube", sm_tube); bpy.context.collection.objects.link(silo_obj)
+silo_obj.data.materials.append(mat_gun); silo_obj.data.materials.append(mat_grate); robjs.append(silo_obj)
+
+bpy.ops.mesh.primitive_torus_add(major_segments=28, minor_segments=6, major_radius=silo_r * 0.96, minor_radius=0.035, location=(dx_c, dy_c, dz_c + 0.10))
+s_ring = bpy.context.active_object; s_ring.name = "Ref_SiloRimLight"; s_ring.data.materials.append(mat_glow); robjs.append(s_ring)
 
 for side, sgn in [("L", -1.0), ("R", 1.0)]:
     bpy.ops.object.empty_add(type='PLAIN_AXES', location=(dx_c + sgn * drad, dy_c, dz_c + 0.18))
@@ -304,8 +355,17 @@ for idx_c, cy in enumerate([0.55 * S, 1.75 * S, 2.95 * S]):
     vneck = bpy.context.active_object; vneck.name = f"Ref_TankRiser_{idx_c}"; vneck.data.materials.append(mat_trim); robjs.append(vneck)
     bpy.ops.mesh.primitive_torus_add(major_segments=16, minor_segments=6, major_radius=0.17 * S, minor_radius=0.035 * S, location=(tx, cy, 2.40 * S))
     tfl = bpy.context.active_object; tfl.name = f"Ref_TankFlange_{idx_c}"; tfl.data.materials.append(mat_trim); robjs.append(tfl)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.13 * S, depth=1.15 * S, location=(-2.42 * S, cy, 2.62 * S), rotation=(0, math.radians(90), 0))
-    pipe = bpy.context.active_object; pipe.name = f"Refinery_CryoPipe_{idx_c}"; pipe.data.materials.append(mat_trim); robjs.append(pipe)
+    cdata = bpy.data.curves.new(name=f"Refinery_CryoElbow_{idx_c}", type='CURVE')
+    cdata.dimensions = '3D'; cdata.bevel_depth = 0.13 * S; cdata.bevel_resolution = 8
+    sp = cdata.splines.new('BEZIER')
+    e_pts = [(tx, cy, 2.52 * S), (tx, cy, 2.76 * S), (-2.38 * S, cy, 2.76 * S)]
+    sp.bezier_points.add(len(e_pts) - 1)
+    for ei, ep in enumerate(e_pts):
+        bp = sp.bezier_points[ei]; bp.co = ep; bp.handle_left_type = 'AUTO'; bp.handle_right_type = 'AUTO'
+    cobj = bpy.data.objects.new(f"Refinery_CryoElbow_{idx_c}", cdata)
+    bpy.context.collection.objects.link(cobj); bpy.context.view_layer.objects.active = cobj; cobj.select_set(True)
+    bpy.ops.object.convert(target='MESH'); elbow = bpy.context.active_object
+    finish_part(elbow, 0.005, 0.35); elbow.data.materials.append(mat_trim); robjs.append(elbow)
 
 bm_pipe = bmesh.new(); uv_pp = bm_pipe.loops.layers.uv.verify()
 p_segs = 32; r_out = 0.72 * S; r_in = 0.56 * S; z_bot = 2.85 * S; z_top = 7.35 * S; cx_p = 1.35 * S; cy_p = 2.15 * S
@@ -346,10 +406,7 @@ for st_i in range(12):
 
 # SECONDARY RIGHT-FLANK ANNEX WING (Expanded Deep Vehicle Garage for Full Flatbed Clearance)
 ax_c = 5.15 * S; ay_c = 2.75 * S
-bpy.ops.mesh.primitive_cube_add(size=1.0, location=(ax_c, ay_c - 0.15 * S, -0.06))
-apad = bpy.context.active_object; apad.name = "Ref_AnnexPad"
-apad.scale = (2.85 * S, 5.15 * S, 0.56); bpy.ops.object.transform_apply(scale=True)
-finish_part(apad, 0.02, 0.22); apad.data.materials.append(mat_grate); robjs.append(apad)
+# Ref_AnnexPad removed (concrete baseplate covers entire annex without Z-fighting)
 
 bay_cx = ax_c - 0.08 * S
 for wname, wloc, wsc in [
@@ -387,29 +444,34 @@ for cz_pipe in (1.38 * S, 1.56 * S):
     bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.045 * S, depth=1.95 * S, location=(ax_c - 0.10 * S, 0.44 * S, cz_pipe), rotation=(0, math.radians(90), 0))
     cpipe = bpy.context.active_object; cpipe.name = f"Ref_AnnexConduit_{cz_pipe}"
     cpipe.data.materials.append(mat_trim); robjs.append(cpipe)
-# Overhead Rooftop Transfer Pipe Bridge with Welded Elbow Spheres & Seated Roof Flanges
-for idx_tp, ty in enumerate([1.55 * S, 1.95 * S, 2.35 * S]):
-    x_start = 1.92 * S; x_elbow = 4.42 * S
-    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.13 * S, depth=(x_elbow - x_start), location=((x_start + x_elbow) * 0.5, ty, 3.22 * S), rotation=(0, math.radians(90), 0))
-    tpipe = bpy.context.active_object; tpipe.name = f"Ref_BridgePipe_{idx_tp}"; tpipe.data.materials.append(mat_trim); robjs.append(tpipe)
+# Single Large Heavy Wall-to-Wall Transfer Pipe connecting MainHall (X=2.48*S) directly to AnnexWallL (X=4.02*S)
+bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.40 * S, depth=1.65 * S, location=(3.25 * S, 1.95 * S, 1.15 * S), rotation=(0, math.radians(90), 0))
+big_pipe = bpy.context.active_object; big_pipe.name = "Ref_WallTransferPipe"
+for p in big_pipe.data.polygons: p.use_smooth = True
+big_pipe.data.materials.append(mat_trim); robjs.append(big_pipe)
 
-    # Welded Elbow Joint Sphere at x_elbow so horizontal & vertical pipes meld seamlessly!
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=0.145 * S, location=(x_elbow, ty, 3.22 * S))
-    elbow = bpy.context.active_object; elbow.name = f"Ref_BridgeElbow_{idx_tp}"; elbow.data.materials.append(mat_trim); robjs.append(elbow)
-
-    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.13 * S, depth=1.22 * S, location=(x_elbow, ty, 2.61 * S))
-    tdrop = bpy.context.active_object; tdrop.name = f"Ref_BridgeDrop_{idx_tp}"; tdrop.data.materials.append(mat_trim); robjs.append(tdrop)
-
-    for fx_loc in [(x_start + 0.06, ty, 3.22 * S), (x_elbow, ty, 2.03 * S)]:
-        bpy.ops.mesh.primitive_torus_add(major_segments=16, minor_segments=6, major_radius=0.17 * S, minor_radius=0.035 * S, location=fx_loc, rotation=(0, math.radians(90) if fx_loc[2] > 3.0 * S else 0, 0))
-        fl = bpy.context.active_object; fl.name = f"Ref_BridgeFlange_{idx_tp}_{fx_loc[2]}"; fl.data.materials.append(mat_trim); robjs.append(fl)
-
+for wx in (2.52 * S, 3.25 * S, 3.98 * S):
+    bpy.ops.mesh.primitive_torus_add(major_segments=24, minor_segments=8, major_radius=0.46 * S, minor_radius=0.065 * S, location=(wx, 1.95 * S, 1.15 * S), rotation=(0, math.radians(90), 0))
+    wfl = bpy.context.active_object; wfl.name = f"Ref_WallPipeFlange_{wx}"
+    wfl.data.materials.append(mat_gun); robjs.append(wfl)
 # Twin Tall Ringed Auxiliary Exhaust Stacks on Annex Roof
 aux_coords = [(ax_c + 0.15 * S, 1.45 * S), (ax_c + 0.35 * S, 2.85 * S)]
 for idx_ax, (sx_a, sy_a) in enumerate(aux_coords):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.28 * S, depth=3.15 * S, location=(sx_a, sy_a, 3.55 * S))
-    astack = bpy.context.active_object; astack.name = f"Ref_AuxChimney_{idx_ax}"
-    for p in astack.data.polygons: p.use_smooth = True
+    bm_ax = bmesh.new(); uv_ax = bm_ax.loops.layers.uv.verify()
+    ax_segs = 24; ro_a = 0.28 * S; ri_a = 0.21 * S; zb_a = 1.98 * S; zt_a = 5.12 * S
+    vbo = [bm_ax.verts.new((sx_a + math.cos(k*math.tau/ax_segs)*ro_a, sy_a + math.sin(k*math.tau/ax_segs)*ro_a, zb_a)) for k in range(ax_segs)]
+    vto = [bm_ax.verts.new((sx_a + math.cos(k*math.tau/ax_segs)*ro_a, sy_a + math.sin(k*math.tau/ax_segs)*ro_a, zt_a)) for k in range(ax_segs)]
+    vti = [bm_ax.verts.new((sx_a + math.cos(k*math.tau/ax_segs)*ri_a, sy_a + math.sin(k*math.tau/ax_segs)*ri_a, zt_a)) for k in range(ax_segs)]
+    vbi = [bm_ax.verts.new((sx_a + math.cos(k*math.tau/ax_segs)*ri_a, sy_a + math.sin(k*math.tau/ax_segs)*ri_a, zb_a + 0.45)) for k in range(ax_segs)]
+    for k in range(ax_segs):
+        nk = (k + 1) % ax_segs
+        fo = bm_ax.faces.new((vbo[k], vbo[nk], vto[nk], vto[k]))
+        for l in fo.loops: l[uv_ax].uv = (k / float(ax_segs) * 2.0, l.vert.co.z * 0.25)
+        bm_ax.faces.new((vto[k], vto[nk], vti[nk], vti[k]))
+        bm_ax.faces.new((vti[k], vti[nk], vbi[nk], vbi[k]))
+    ax_m = bpy.data.meshes.new(f"HollowAuxMesh_{idx_ax}"); bm_ax.to_mesh(ax_m); bm_ax.free()
+    for p in ax_m.polygons: p.use_smooth = True
+    astack = bpy.data.objects.new(f"Ref_AuxChimney_{idx_ax}", ax_m); bpy.context.collection.objects.link(astack)
     astack.data.materials.append(mat_gun); robjs.append(astack)
 
     for rz_a in (2.15 * S, 3.05 * S, 3.95 * S, 4.95 * S):
