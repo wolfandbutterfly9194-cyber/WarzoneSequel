@@ -4,7 +4,8 @@ const MarauderScript := preload("res://scripts/enemies/MarauderMeleeUnit.gd")
 const TargetScript = preload("res://scripts/entities/ScavengerTarget.gd")
 const UnitScript = preload("res://scripts/units/ModularUnit.gd")
 const DesignerScript = preload("res://scripts/ui/UnitDesignerUI.gd")
-const TerrainScript = preload("res://scripts/world/DesertTerrain.gd")
+const TerrainScript = preload("res://scripts/world/FoxArchipelagoTerrain.gd")
+const MapOverlayScript = preload("res://scripts/ui/ArchipelagoMapOverlay.gd")
 const ResNodeScript = preload("res://scripts/world/ResourceNode.gd")
 const ResHudScript = preload("res://scripts/ui/ResourceHUD.gd")
 const HexUiScript = preload("res://scripts/ui/HexCommandUI.gd")
@@ -22,7 +23,7 @@ const HarvesterScript = preload("res://scripts/units/ExoticHarvester.gd")
 @onready var template_unit: CharacterBody3D = $ViperMk2
 @onready var move_marker: MeshInstance3D = $MoveMarker
 
-var terrain: DesertTerrain
+var terrain: Node3D
 var res_hud: CanvasLayer
 var hex_ui: CanvasLayer
 var pending_build: String = ""
@@ -43,10 +44,11 @@ var synapse_hud: CanvasLayer = null
 var synapse_mode: bool = false
 
 func _ready() -> void:
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 	var old_ground = get_node_or_null("Ground")
 	if old_ground:
 		old_ground.visible = false
-	terrain = DesertTerrain.new()
+	terrain = TerrainScript.new()
 	terrain.name = "DesertTerrain"
 	add_child(terrain)
 	res_hud = CanvasLayer.new()
@@ -194,8 +196,19 @@ func spawn_sector_entities() -> void:
 		r.queue_free()
 	for h in get_tree().get_nodes_in_group("harvesters"):
 		h.queue_free()
-	cam_rig.global_position = Vector3(0, 0, 26.0)
-	template_unit.global_position = Vector3(-3.5, 0.0, 24.0)
+	var base_y: float = terrain.get_height_at(0.0, 26.0)
+	cam_rig.global_position = Vector3(0.0, base_y, 26.0)
+	if res_hud: res_hud.flash_message("UMNAK ISLAND, ALASKA — NIKOLSKI MOTHER BASE ONLINE [PRESS M FOR ARCHIPELAGO MAP]")
+	add_child(MapOverlayScript.new())
+	var sd := get_node_or_null("/root/SectorDirector")
+	if sd:
+		sd.sector_alert.connect(func(_sid: String, msg: String, _crit: bool): if res_hud: res_hud.flash_message(msg))
+		var sync_timer := Timer.new()
+		sync_timer.wait_time = 2.0
+		sync_timer.autostart = true
+		add_child(sync_timer)
+		sync_timer.timeout.connect(func(): sd.sync_active_sector_from_scene(get_tree()))
+	template_unit.global_position = Vector3(-3.5, terrain.get_height_at(-3.5, 24.0), 24.0)
 	template_unit.set_selected(true)
 	spawn_unit(Vector3(3.5, 0.0, 24.0), "viper", "wheels", "twin_mg")
 	spawn_unit(Vector3(-3.5, 0.0, 28.5), "cobra", "tracks", "cannon")

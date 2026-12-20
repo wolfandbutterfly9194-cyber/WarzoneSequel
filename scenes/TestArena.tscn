@@ -4,8 +4,8 @@
 [ext_resource type="Script" uid="uid://c5dnkw8s0tl38" path="res://scripts/units/ModularUnit.gd" id="2_unit"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
-sky_top_color = Color(0.24, 0.34, 0.48, 1)
-sky_horizon_color = Color(0.55, 0.62, 0.68, 1)
+sky_top_color = Color(0.14, 0.26, 0.42, 1)
+sky_horizon_color = Color(0.58, 0.68, 0.76, 1)
 
 [sub_resource type="Sky" id="Sky_1"]
 sky_material = SubResource("ProceduralSkyMaterial_1")
